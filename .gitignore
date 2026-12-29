@@ -1,0 +1,25 @@
+# Secrets & environment variables
+.env
+*.env
+!.env.example
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+
+# SQL Server backups, keys, certs & audit logs
+*.bak
+*.trn
+*.ldf
+*.mdf
+*.cer
+*.pvk
+*.key
+*.sqlaudit
+
+# OS & IDE
+.vscode/
+.DS_Store
+Thumbs.db
