@@ -1,0 +1,8 @@
+{% extends "member1/base.html" %}
+{% block title %}Owners{% endblock %}
+{% block content %}
+<section><div class="eyebrow">Reception</div><h1>Pet owners</h1>
+<p>Select an owner to update their contact details.</p>
+{% for row in rows %}<a class="line" href="{{ url_for('owner',owner_id=row[0]) }}">{{ row[1] }} <span>#{{ row[0] }} &nbsp; →</span></a>{% else %}No owners yet.{% endfor %}
+</section>
+{% endblock %}

@@ -1,0 +1,23 @@
+*{box-sizing:border-box}body{margin:0;background:#f3f5ee;font:16px/1.5 "Segoe UI",Arial,sans-serif;color:#173d36}
+header{background:#fff;border-bottom:1px solid #d6dfd9}nav,.brand,.line{display:flex;align-items:center}
+nav{max-width:1190px;padding:18px 26px;gap:22px;margin:auto}.brand{font-size:25px;letter-spacing:-1px;gap:10px;margin-right:auto;text-decoration:none;color:#114e42}
+.who,footer,small{color:#526861;font-size:14px}main{max-width:720px;padding:0 16px;margin:48px auto 25px}
+main.login{max-width:508px;margin-top:clamp(36px,10vh,132px)}.wide{max-width:1180px}
+section{background:white;padding:clamp(21px,4vw,42px);border:1px solid #dce3db;border-radius:19px;box-shadow:0 12px 40px #1a453b09}
+.eyebrow{text-transform:uppercase;font-weight:700;color:#1b705e;font-size:12px;letter-spacing:2px}
+h1{font:normal clamp(32px,5vw,43px)/1.2 Georgia,serif;letter-spacing:-1.4px;margin:9px 0;overflow-wrap:anywhere}
+p{color:#516861;margin:6px 0 24px}a,summary{color:#106253;font-weight:650;text-underline-offset:3px;cursor:pointer}
+label{display:block;font-size:14px;font-weight:600;margin-top:15px}input,select,button{font:inherit;border-radius:8px;padding:11px 13px;border:1px solid #b9c9c3;color:inherit;background:white}
+input,select{min-width:0;display:block;width:100%;font-weight:400;font-size:16px}label input,label select{margin-top:6px}
+:focus-visible{outline:3px solid #9bd6bd;outline-offset:2px}button{background:#126654;color:white;font-weight:600;cursor:pointer;border-color:transparent}
+button:hover{background:#11483d}.quiet{color:#205d51;background:#e7f3ef;font-size:14px}.quiet:hover{background:#d4e9de}
+.primary{width:100%;margin-top:24px;padding:13px}.below{text-align:center;padding-top:22px;font-size:15px}
+.grid,.record,.staff{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+.record,.staff{align-items:center;grid-template-columns:minmax(245px,1fr) 207px 144px 96px;gap:14px;border-top:1px solid #e2eae5;padding:15px 0}
+.record strong,.who{overflow-wrap:anywhere}.staff{grid-template-columns:1fr 1.2fr 1fr 96px;align-items:end;border:0}
+details{margin-bottom:24px;background:#edf7f1;padding:15px;border-radius:10px}
+.line{justify-content:space-between;border-top:1px solid #e2eae5;padding:17px 0}
+small{display:block;margin-top:6px}footer{text-align:center;padding-bottom:35px;font-size:13px}
+[role=status]{padding:15px;background:#fff3d7;color:#67480c;border-left:4px solid #dc9f3c;border-radius:4px}
+@media(max-width:880px){.record,.staff{grid-template-columns:1fr 1fr}.record div{grid-column:1/-1}}
+@media(max-width:600px){.who{display:none}.grid,.record,.staff{grid-template-columns:1fr}nav{padding:15px;gap:7px}main{margin-top:22px}}

@@ -1,0 +1,6 @@
+{% extends "member1/base.html" %}
+{% block title %}Access denied{% endblock %}
+{% block content %}
+<section><div class="eyebrow">403</div><h1>Access denied</h1>
+<p>Your role does not have access to this page.</p><a href="{{ url_for('home') }}">Return to your account</a></section>
+{% endblock %}
