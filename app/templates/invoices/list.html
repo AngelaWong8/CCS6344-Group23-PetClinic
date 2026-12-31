@@ -1,0 +1,92 @@
+{% extends "medical/layout.html" %}
+
+{% block title %}Combined Invoices — PawCare{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>Combined Invoices</h2>
+    {% if session.get('role') in ['Receptionist', 'Admin'] %}
+        <a href="{{ url_for('medical_billing.generate_invoice') }}" class="btn btn-primary">
+            + Generate Combined Invoice
+        </a>
+    {% endif %}
+</div>
+
+{% if session.get('role') == 'Owner' %}
+    <div class="alert alert-info">
+        Showing your own invoices only (<strong>Aina Syafiqah</strong> — Row-Level Security preview).
+    </div>
+{% else %}
+    <div class="summary-grid">
+        <div class="summary-box">
+            <span>Total Invoices</span>
+            <strong>{{ invoices|length }}</strong>
+        </div>
+        <div class="summary-box">
+            <span>Collected Revenue (Paid)</span>
+            <strong>RM {{ "%.2f"|format(paid_total) }}</strong>
+        </div>
+        <div class="summary-box">
+            <span>Outstanding Balance (Unpaid)</span>
+            <strong>RM {{ "%.2f"|format(unpaid_total) }}</strong>
+        </div>
+    </div>
+{% endif %}
+
+<div class="card">
+    {% if invoices %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Invoice</th>
+                    <th>Owner</th>
+                    <th>Booking</th>
+                    <th>Medical Record</th>
+                    <th>Clinic Fee (RM)</th>
+                    <th>Boarding Fee (RM)</th>
+                    <th>Total (RM)</th>
+                    <th>Issued Date</th>
+                    <th>Status</th>
+                    {% if session.get('role') in ['Receptionist', 'Admin'] %}
+                        <th>Action</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for inv in invoices %}
+                <tr>
+                    <td>#{{ inv.InvoiceID }}</td>
+                    <td>{{ inv.OwnerName }}</td>
+                    <td>#{{ inv.BookingID }} ({{ inv.ServiceType }} — {{ inv.PetName }})</td>
+                    <td>{{ '#' ~ inv.RecordID if inv.RecordID else '—' }}</td>
+                    <td>{{ "%.2f"|format(inv.ClinicFee) }}</td>
+                    <td>{{ "%.2f"|format(inv.BoardingFee) }}</td>
+                    <td><strong>{{ "%.2f"|format(inv.TotalAmount) }}</strong></td>
+                    <td>{{ inv.IssuedDate }}</td>
+                    <td>
+                        <span class="badge {{ 'badge-paid' if inv.PaymentStatus == 'Paid' else 'badge-unpaid' }}">
+                            {{ inv.PaymentStatus }}
+                        </span>
+                    </td>
+                    {% if session.get('role') in ['Receptionist', 'Admin'] %}
+                    <td>
+                        {% if inv.PaymentStatus == 'Unpaid' %}
+                            <form method="POST"
+                                  action="{{ url_for('medical_billing.mark_invoice_paid', invoice_id=inv.InvoiceID) }}"
+                                  onsubmit="return confirm('Mark Invoice #{{ inv.InvoiceID }} as Paid?');">
+                                <button type="submit" class="btn btn-success btn-small">Mark Paid</button>
+                            </form>
+                        {% else %}
+                            <span style="color: #6b7280; font-size: 0.85rem;">Settled</span>
+                        {% endif %}
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p>No invoices found.</p>
+    {% endif %}
+</div>
+{% endblock %}

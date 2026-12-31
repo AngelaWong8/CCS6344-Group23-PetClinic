@@ -1,0 +1,59 @@
+{% extends "medical/layout.html" %}
+
+{% block title %}Medical Records — PawCare{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>Medical Records</h2>
+    {% if session.get('role') == 'Vet' %}
+        <a href="{{ url_for('medical_billing.add_medical_record') }}" class="btn btn-primary">
+            + Add Medical Record
+        </a>
+    {% endif %}
+</div>
+
+<div class="card">
+    {% if records %}
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Pet</th>
+                    <th>Owner</th>
+                    <th>Visit Date</th>
+                    <th>Diagnosis</th>
+                    <th>Prescription</th>
+                    <th>Treatment Fee (RM)</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in records %}
+                <tr>
+                    <td>#{{ r.RecordID }}</td>
+                    <td>{{ r.PetName }} ({{ r.Species }})</td>
+                    <td>{{ r.OwnerName }}</td>
+                    <td>{{ r.VisitDate }}</td>
+                    <td>{{ r.Diagnosis }}</td>
+                    <td>{{ r.Prescription }}</td>
+                    <td>{{ "%.2f"|format(r.TreatmentFee) }}</td>
+                    <td class="actions">
+                        {% if session.get('role') == 'Vet' %}
+                            <a href="{{ url_for('medical_billing.edit_medical_record', record_id=r.RecordID) }}"
+                               class="btn btn-secondary btn-small">Edit</a>
+                        {% endif %}
+                        <form method="POST"
+                              action="{{ url_for('medical_billing.delete_medical_record', record_id=r.RecordID) }}"
+                              onsubmit="return confirm('Delete Medical Record #{{ r.RecordID }}?');">
+                            <button type="submit" class="btn btn-danger btn-small">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p>No medical records found yet.</p>
+    {% endif %}
+</div>
+{% endblock %}

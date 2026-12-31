@@ -1,0 +1,76 @@
+{% extends "medical/layout.html" %}
+
+{% block title %}Generate Combined Invoice — PawCare{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>Generate Combined Invoice</h2>
+    <a href="{{ url_for('medical_billing.list_invoices') }}" class="btn btn-secondary">Back to Invoices</a>
+</div>
+
+<div class="card">
+    {% if uninvoiced_bookings %}
+        <form method="POST">
+            <div class="form-group">
+                <label for="booking_id">Select Un-Invoiced Booking (Appointments_Boarding)</label>
+                <select id="booking_id" name="booking_id" required onchange="updateFeePreview()">
+                    <option value="" data-boarding-fee="0.00">-- Select a Booking --</option>
+                    {% for b in uninvoiced_bookings %}
+                        <option value="{{ b.BookingID }}"
+                                data-boarding-fee="{{ '%.2f'|format(b.EstimatedBoardingFee) }}">
+                            Booking #{{ b.BookingID }} — {{ b.PetName }} (Owner: {{ b.OwnerName }}) |
+                            {{ b.ServiceType }} ({{ b.StartDateTime[:10] }}) |
+                            Boarding Fee: RM {{ "%.2f"|format(b.EstimatedBoardingFee) }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="record_id">Attach Medical Record (Optional — leave empty if boarding-only)</label>
+                <select id="record_id" name="record_id" onchange="updateFeePreview()">
+                    <option value="" data-clinic-fee="0.00">-- None (Boarding / No Treatment Fee) --</option>
+                    {% for r in records %}
+                        <option value="{{ r.RecordID }}"
+                                data-clinic-fee="{{ '%.2f'|format(r.TreatmentFee) }}">
+                            Record #{{ r.RecordID }} — {{ r.PetName }} ({{ r.VisitDate }}) |
+                            {{ r.Diagnosis }} — RM {{ "%.2f"|format(r.TreatmentFee) }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="fee-preview">
+                <p>Clinic Fee: <strong>RM <span id="preview_clinic">0.00</span></strong></p>
+                <p>Boarding Fee: <strong>RM <span id="preview_boarding">0.00</span></strong></p>
+                <p style="font-size: 1.1rem; color: #1e3a5f;">
+                    Combined Total: <strong>RM <span id="preview_total">0.00</span></strong>
+                </p>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Generate Invoice (Unpaid)</button>
+        </form>
+    {% else %}
+        <p>All bookings have already been invoiced.</p>
+    {% endif %}
+</div>
+
+<script>
+function updateFeePreview() {
+    const bookingSelect = document.getElementById("booking_id");
+    const recordSelect = document.getElementById("record_id");
+
+    const boardingFee = parseFloat(
+        bookingSelect.options[bookingSelect.selectedIndex]?.dataset.boardingFee || "0"
+    );
+    const clinicFee = parseFloat(
+        recordSelect.options[recordSelect.selectedIndex]?.dataset.clinicFee || "0"
+    );
+    const total = boardingFee + clinicFee;
+
+    document.getElementById("preview_clinic").textContent = clinicFee.toFixed(2);
+    document.getElementById("preview_boarding").textContent = boardingFee.toFixed(2);
+    document.getElementById("preview_total").textContent = total.toFixed(2);
+}
+</script>
+{% endblock %}
