@@ -1,4 +1,4 @@
-Flask
-pyodbc
-waitress
-python-dotenv
+Flask>=3.1,<4
+pyodbc>=5.3,<6
+waitress>=3.0.2,<4
+python-dotenv>=1.2,<2

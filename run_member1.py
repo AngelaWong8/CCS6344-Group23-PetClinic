@@ -1,4 +1,4 @@
-"""Run from the repository root. No schema reset or seed import is performed."""
+"""PawCare Member 1 launcher. See MEMBER1.md for setup and checks."""
 
 import argparse
 import secrets
@@ -13,19 +13,35 @@ from app import db
 from app.security import credentials
 from app.web import create_app
 
-def setup():
-    if db.ENV.exists():
-        raise ValueError(
-            "Existing .env left untouched. See MEMBER1.md for manual configuration."
-        )
+
+def check_pages():
+    def no_db():
+        raise RuntimeError("The login page should not require SQL for an anonymous GET.")
+
+    app = create_app(no_db, secrets.token_hex(32))
+    app.testing = True
+    with app.test_client() as client:
+        for path in ("/login", "/register", "/member1/static/clinic.css"):
+            res = client.get(path)
+            res.close()
+            if res.status_code != 200:
+                raise ValueError("Cannot load " + path + ". Check app/templates/member1 and app/static.")
+    print("Login, registration and CSS: OK")
+
+
+def setup(settings):
+    if db.has_credentials(settings):
+        raise ValueError("Existing SQL credentials in .env. Use check-app to verify them.")
+    if db.LOCAL.exists():
+        raise ValueError("pawcare-local.env already exists. Run python run_member1.py serve.")
     if (
         subprocess.run(
-            ["git", "check-ignore", "-q", "--", ".env"], cwd=db.ROOT, check=False
-        ).returncode
-        != 0
+            ["git", "check-ignore", "-q", "--", db.LOCAL.name], cwd=db.ROOT, check=False
+        ).returncode != 0
     ):
-        raise ValueError("Ensure your Git repository ignores .env before setup.")
-    with db.transaction(db.connect) as cur:
+        raise ValueError("Before setup, add pawcare-local.env to the project .gitignore.")
+    check_pages()
+    with db.transaction(lambda: db.connect(settings, windows=True)) as cur:
         if (
             cur.execute(
                 "SELECT CAST(SERVERPROPERTY('IsIntegratedSecurityOnly') AS int)"
@@ -33,27 +49,26 @@ def setup():
             != 0
         ):
             raise ValueError("Mixed Mode is needed for a separate SQL login.")
-        print("Local target:", db.SERVER, db.counts(cur))
+        print("Local target:", settings["DB_SERVER"], db.counts(cur))
     print(
         "Creates one SQL login and matching database user with limited permissions on"
     )
-    print("dbo.Users and dbo.Owners. Saves generated credentials in a NEW local .env.")
+    print("dbo.Users and dbo.Owners. Saves generated credentials in pawcare-local.env.")
     if input("Type CREATE to proceed: ").strip() != "CREATE":
         return
     # DDL literals use only generated, restricted ASCII values, never submitted form data.
     name = "PawCareM1_" + secrets.token_hex(5)
     password = "Aa9!" + secrets.token_urlsafe(32)
     values = {
-        "DB_SERVER": db.SERVER,
-        "DB_NAME": db.DATABASE,
-        "DB_DRIVER": db.DRIVER,
+        "DB_SERVER": settings["DB_SERVER"],
+        "DB_NAME": settings["DB_NAME"],
         "DB_USER": name,
         "DB_PASSWORD": password,
         "FLASK_SECRET_KEY": secrets.token_hex(32),
     }
     created = False
     try:
-        with db.transaction(db.connect) as cur:
+        with db.transaction(lambda: db.connect(settings, windows=True)) as cur:
             cur.execute(
                 f"CREATE LOGIN [{name}] WITH PASSWORD = '{password}', CHECK_POLICY = ON, DEFAULT_DATABASE = [PetClinicDB]"
             )
@@ -66,16 +81,16 @@ def setup():
             cur.execute(
                 f"GRANT UPDATE ON OBJECT::dbo.Owners (PhoneNo, Email, HomeAddress) TO [{name}]"
             )
-            with db.ENV.open("x", encoding="utf-8") as out:
+            with db.LOCAL.open("x", encoding="utf-8") as out:
                 created = True
                 for k, v in values.items():
                     out.write(f"{k}={v}\n")
     except Exception:
         if created:
-            db.ENV.unlink(missing_ok=True)
+            db.LOCAL.unlink(missing_ok=True)
         raise
-    print("Created", name, "and .env. Keep .env private.")
-    check_app(values)
+    print("Created", name, "and pawcare-local.env. Keep this file private.")
+    check_app(db.app_config(settings))
 
 
 def check_app(settings):
@@ -89,15 +104,15 @@ def check_app(settings):
         print("App connection OK (database, users, owners):", db.counts(cur))
 
 
-def create_admin():
+def create_admin(settings):
     # Interactive, local DBA command only. Never changes an existing account.
-    with db.transaction(db.connect) as cur:
+    with db.transaction(lambda: db.connect(settings, windows=True)) as cur:
         if cur.execute("SELECT IS_SRVROLEMEMBER('sysadmin')").fetchone()[0] != 1:
             raise ValueError("This command is for your local SQL administrator only.")
         name = input("NEW local test administrator username: ").strip()
-        pwd = getpass("New Password (15-128 characters): ")
-        if pwd != getpass("Confirm Password: "):
-            raise ValueError("Passwords differ.")
+        pwd = getpass("New passphrase (15-128 characters): ")
+        if pwd != getpass("Confirm passphrase: "):
+            raise ValueError("Passphrases differ.")
         digest, salt = credentials(name, pwd)
         db.add_user(cur, name, digest, salt, "Administrator")
     print("New application administrator created.")
@@ -105,10 +120,12 @@ def create_admin():
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("command", choices=("check", "setup", "create-admin", "serve"))
+    p.add_argument("command", choices=("check", "check-app", "setup", "create-admin", "serve"))
     args = p.parse_args()
+    settings = db.config()
     if args.command == "check":
-        with db.transaction(db.connect) as cur:
+        check_pages()
+        with db.transaction(lambda: db.connect(settings, windows=True)) as cur:
             print("Windows connection OK (database, users, owners):", db.counts(cur))
             print(
                 "Instance and edition:",
@@ -119,16 +136,20 @@ def main():
                 ),
             )
     elif args.command == "setup":
-        setup()
+        setup(settings)
     elif args.command == "create-admin":
-        create_admin()
+        create_admin(settings)
     else:
-        settings = db.config()
+        settings = db.app_config(settings)
+        if not db.has_credentials(settings):
+            raise ValueError("Provide SQL credentials in .env or run setup.")
         if len(settings.get("FLASK_SECRET_KEY", "")) < 32:
             raise ValueError(
-                "A private .env is required. See MEMBER1.md or run the setup command."
+                "Set FLASK_SECRET_KEY to a random private key of at least 32 characters."
             )
         check_app(settings)
+        if args.command == "check-app":
+            return
         application = create_app(
             lambda: db.connect(settings), settings["FLASK_SECRET_KEY"]
         )
@@ -143,7 +164,13 @@ if __name__ == "__main__":
         print(
             "SQL error",
             exc.args[0],
-            "— check MEMBER1.md. No passwords are printed.",
+            {
+                "28000": "Login failed. Check Mixed Mode and the account for this instance.",
+                "IM002": "Check DB_DRIVER and your installed ODBC drivers.",
+                "42000": "Check the SQL permissions and the two tables.",
+                "23000": "Check unique usernames and database constraints.",
+                "08001": "Check DB_SERVER, SQL Server service, and TLS certificate settings.",
+            }.get(exc.args[0], "Check SQL Server and database access."),
             file=sys.stderr,
         )
         sys.exit(1)
