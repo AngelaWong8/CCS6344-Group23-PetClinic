@@ -1,0 +1,96 @@
+{% extends "member1/base.html" %}
+{% block title %}Medical Records{% endblock %}
+{% block size %}wide{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='member3.css') }}">
+<section>
+  <div class="m3-bar">
+    <div>
+      <div class="eyebrow">Clinical Module · Restricted Access</div>
+      <h1>Medical Records</h1>
+    </div>
+    <div class="m3-actions">
+      {% if can_edit %}
+        <a href="{{ url_for('member3.add_medical_record') }}" class="m3-btn">+ Add Medical Record</a>
+      {% endif %}
+      {% if g.user[2] == 'Administrator' %}
+        <a href="{{ url_for('member3.invoices') }}" class="m3-btn m3-btn-quiet">Invoices &amp; Reports</a>
+        <a href="{{ url_for('admin') }}" class="m3-btn m3-btn-quiet">Admin Panel</a>
+      {% endif %}
+    </div>
+  </div>
+  <p>
+    Diagnoses, prescriptions, and treatment fees recorded by clinic veterinarians.
+    {% if not can_edit %}Viewing in read-only audit mode.{% endif %}
+  </p>
+
+  {% if records %}
+  <div class="m3-table-wrap">
+    <table class="m3-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Visit Date</th>
+          <th>Pet &amp; Owner</th>
+          <th>Vaccination</th>
+          <th>Diagnosis</th>
+          <th>Prescription</th>
+          <th class="m3-num">Fee (RM)</th>
+          <th>Vet / Billing</th>
+          {% if can_edit %}<th>Actions</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+        <tr>
+          <td>#{{ r[0] }}</td>
+          <td>{{ r[1] }}</td>
+          <td>
+            <strong>{{ r[2] }}</strong> ({{ r[3] }})
+            <span class="m3-sub">{{ r[4] }}</span>
+          </td>
+          <td>
+            {% if r[9] == 'Valid' %}
+              <span class="m3-badge m3-badge-ok">Valid</span>
+            {% elif r[9] == 'Expired' %}
+              <span class="m3-badge m3-badge-bad">Expired</span>
+            {% else %}
+              <span class="m3-badge m3-badge-warn">{{ r[9] }}</span>
+            {% endif %}
+            {% if r[10] %}<span class="m3-sub">Exp: {{ r[10] }}</span>{% endif %}
+          </td>
+          <td>{{ r[6] }}</td>
+          <td>{{ r[7] }}</td>
+          <td class="m3-num">{{ "%.2f"|format(r[8]) }}</td>
+          <td>
+            {{ r[5] }}
+            {% if r[11] %}
+              <span class="m3-sub"><span class="m3-badge m3-badge-ok">Invoiced #{{ r[11] }}</span></span>
+            {% else %}
+              <span class="m3-sub"><span class="m3-badge m3-badge-muted">Not invoiced</span></span>
+            {% endif %}
+          </td>
+          {% if can_edit %}
+          <td>
+            <div class="m3-actions">
+              <a href="{{ url_for('member3.edit_medical_record', record_id=r[0]) }}" class="m3-btn m3-btn-quiet m3-btn-sm">Edit</a>
+              {% if not r[11] %}
+              <form method="post" action="{{ url_for('member3.delete_medical_record', record_id=r[0]) }}" class="m3-inline-form" data-confirm="Delete medical record #{{ r[0] }} for {{ r[2] }}?">
+                <input type="hidden" name="csrf" value="{{ session.csrf }}">
+                <button type="submit" class="m3-btn m3-btn-danger m3-btn-sm">Delete</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="m3-empty">No medical records have been recorded yet.</div>
+  {% endif %}
+</section>
+<script src="{{ url_for('static', filename='member3.js') }}" defer></script>
+{% endblock %}

@@ -1,388 +1,512 @@
-from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+"""PawCare Member 3: Medical Records and Combined Invoicing Blueprint."""
+
+from datetime import date
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import wraps
-from flask import Blueprint, Flask, render_template, request, redirect, url_for, session, flash
 
-medical_billing_bp = Blueprint("medical_billing", __name__)
+import pyodbc
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-DAILY_BOARDING_RATE = Decimal("50.00")
+from .db import transaction
 
-# ==========================================================
-# TEMPORARY SAMPLE DATA (Replaced with pyodbc SQL later)
-# Matches Group 23 ERD & Data Dictionary column names
-# ==========================================================
-SAMPLE_PETS = [
-    {"PetID": 1, "PetName": "Milo",  "Species": "Cat",    "OwnerID": 1, "OwnerUserID": 1, "OwnerName": "Aina Syafiqah"},
-    {"PetID": 2, "PetName": "Buddy", "Species": "Dog",    "OwnerID": 1, "OwnerUserID": 1, "OwnerName": "Aina Syafiqah"},
-    {"PetID": 3, "PetName": "Coco",  "Species": "Rabbit", "OwnerID": 2, "OwnerUserID": 6, "OwnerName": "Daniel Lim"},
-]
-
-SAMPLE_BOOKINGS = [
-    {
-        "BookingID": 1,
-        "PetID": 1,
-        "PetName": "Milo",
-        "OwnerID": 1,
-        "OwnerUserID": 1,
-        "OwnerName": "Aina Syafiqah",
-        "ServiceType": "Consultation",
-        "StartDateTime": "2026-12-28 10:00:00",
-        "EndDateTime": "2026-12-28 10:45:00",
-        "KennelNo": None,
-        "BookingStatus": "Completed",
-    },
-    {
-        "BookingID": 2,
-        "PetID": 2,
-        "PetName": "Buddy",
-        "OwnerID": 1,
-        "OwnerUserID": 1,
-        "OwnerName": "Aina Syafiqah",
-        "ServiceType": "Boarding",
-        "StartDateTime": "2026-12-29 09:00:00",
-        "EndDateTime": "2027-01-01 09:00:00",  # 3 days -> RM 150.00
-        "KennelNo": "K-02",
-        "BookingStatus": "Checked-In",
-    },
-    {
-        "BookingID": 3,
-        "PetID": 3,
-        "PetName": "Coco",
-        "OwnerID": 2,
-        "OwnerUserID": 6,
-        "OwnerName": "Daniel Lim",
-        "ServiceType": "Boarding",
-        "StartDateTime": "2026-12-26 10:00:00",
-        "EndDateTime": "2026-12-28 10:00:00",  # 2 days -> RM 100.00
-        "KennelNo": "K-05",
-        "BookingStatus": "Completed",
-    },
-    {
-        "BookingID": 4,
-        "PetID": 3,
-        "PetName": "Coco",
-        "OwnerID": 2,
-        "OwnerUserID": 6,
-        "OwnerName": "Daniel Lim",
-        "ServiceType": "Consultation",
-        "StartDateTime": "2026-12-30 14:00:00",
-        "EndDateTime": "2026-12-30 14:30:00",
-        "KennelNo": None,
-        "BookingStatus": "Completed",
-    },
-]
-
-SAMPLE_MEDICAL_RECORDS = [
-    {
-        "RecordID": 1,
-        "PetID": 1,
-        "PetName": "Milo",
-        "Species": "Cat",
-        "OwnerName": "Aina Syafiqah",
-        "VetUserID": 3,
-        "VisitDate": "2026-12-28",
-        "Diagnosis": "Mild ear infection",
-        "Prescription": "Ear drops 2x daily for 7 days",
-        "TreatmentFee": Decimal("85.00"),
-    }
-]
-
-SAMPLE_INVOICES = [
-    {
-        "InvoiceID": 1,
-        "BookingID": 1,
-        "ServiceType": "Consultation",
-        "PetName": "Milo",
-        "RecordID": 1,
-        "OwnerID": 1,
-        "OwnerUserID": 1,
-        "OwnerName": "Aina Syafiqah",
-        "ClinicFee": Decimal("85.00"),
-        "BoardingFee": Decimal("0.00"),
-        "TotalAmount": Decimal("85.00"),
-        "PaymentStatus": "Unpaid",
-        "IssuedDate": "2026-12-28",
-    },
-    {
-        "InvoiceID": 2,
-        "BookingID": 3,
-        "ServiceType": "Boarding",
-        "PetName": "Coco",
-        "RecordID": None,
-        "OwnerID": 2,
-        "OwnerUserID": 6,
-        "OwnerName": "Daniel Lim",
-        "ClinicFee": Decimal("0.00"),
-        "BoardingFee": Decimal("100.00"),
-        "TotalAmount": Decimal("100.00"),
-        "PaymentStatus": "Paid",
-        "IssuedDate": "2026-12-28",
-    },
-]
+BOARDING_RATE_PER_DAY = Decimal("50.00")
+MAX_FEE = Decimal("99999999.99")
+VACCINATION_STATUSES = ("Valid", "Expired", "Pending")
 
 
-def calculate_boarding_fee(booking):
-    """Calculates boarding stay subtotal at RM 50.00/day for Boarding bookings."""
-    if booking["ServiceType"] != "Boarding":
+def _parse_fee(raw, label):
+    text = (raw or "").strip()
+    if not text:
         return Decimal("0.00")
-    if booking["StartDateTime"] and booking["EndDateTime"]:
-        start_dt = datetime.strptime(booking["StartDateTime"], "%Y-%m-%d %H:%M:%S")
-        end_dt = datetime.strptime(booking["EndDateTime"], "%Y-%m-%d %H:%M:%S")
-        days = max((end_dt.date() - start_dt.date()).days, 1)
+    try:
+        value = Decimal(text)
+    except InvalidOperation as exc:
+        raise ValueError(f"Enter a valid amount for {label}.") from exc
+    if not value.is_finite() or value < 0 or value > MAX_FEE:
+        raise ValueError(f"{label} must be between 0.00 and 99,999,999.99.")
+    return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _parse_date(raw, label, *, required=True):
+    text = (raw or "").strip()
+    if not text:
+        if required:
+            raise ValueError(f"Enter a valid {label}.")
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError as exc:
+        raise ValueError(f"Enter a valid {label} (YYYY-MM-DD).") from exc
+
+
+def _check_nvarchar255(raw, label):
+    text = (raw or "").strip()
+    if not 1 <= len(text.encode("utf-16le")) // 2 <= 255:
+        raise ValueError(f"{label} is required and must be 255 characters or fewer.")
+    return text
+
+
+def _suggested_boarding_fee(service_type, start_dt, end_dt):
+    if service_type != "Boarding":
+        return Decimal("0.00")
+    if start_dt and end_dt:
+        days = max(1, (end_dt.date() - start_dt.date()).days)
     else:
         days = 1
-    return (DAILY_BOARDING_RATE * days).quantize(Decimal("0.01"))
+    return (BOARDING_RATE_PER_DAY * days).quantize(Decimal("0.01"))
 
 
-def roles_required(*allowed_roles):
-    """Checks the active user role (matches ERD Users.Role values)."""
-    def decorator(fn):
-        @wraps(fn)
-        def wrapper(*args, **kwargs):
-            current_role = session.get("role")
-            if current_role not in allowed_roles:
-                flash(
-                    f"Access Denied (403): Role '{current_role}' is not permitted to access this page.",
-                    "danger",
+def create_blueprint(connect):
+    bp = Blueprint("member3", __name__)
+
+    def require(*roles):
+        def wrap(fn):
+            @wraps(fn)
+            def guarded(*args, **kwargs):
+                if g.user is None:
+                    return redirect(url_for("login"))
+                if roles and g.user[2] not in roles:
+                    abort(403)
+                return fn(*args, **kwargs)
+
+            return guarded
+
+        return wrap
+
+    # =========================================================================
+    # MEDICAL RECORDS MODULE (Veterinarian CRUD; Administrator read-only)
+    # =========================================================================
+
+    @bp.get("/medical-records")
+    @require("Veterinarian", "Administrator")
+    def medical_records():
+        with transaction(connect) as cur:
+            rows = cur.execute(
+                """
+                SELECT m.RecordID, m.VisitDate, p.PetName, p.Species,
+                       o.FullName AS OwnerName, u.Username AS VetUsername,
+                       m.Diagnosis, m.Prescription, m.TreatmentFee,
+                       p.VaccinationStatus, p.VaccinationExpiryDate,
+                       i.InvoiceID
+                FROM dbo.Medical_Records m
+                JOIN dbo.Pets p ON m.PetID = p.PetID
+                JOIN dbo.Owners o ON p.OwnerID = o.OwnerID
+                JOIN dbo.Users u ON m.VetUserID = u.UserID
+                LEFT JOIN dbo.Invoices i ON i.RecordID = m.RecordID
+                ORDER BY m.VisitDate DESC, m.RecordID DESC
+                """
+            ).fetchall()
+        return render_template(
+            "member3/medical_records.html",
+            records=rows,
+            can_edit=(g.user[2] == "Veterinarian"),
+        )
+
+    @bp.route("/medical-records/new", methods=["GET", "POST"])
+    @require("Veterinarian")
+    def add_medical_record():
+        with transaction(connect) as cur:
+            pets = cur.execute(
+                """
+                SELECT p.PetID, p.PetName, p.Species, o.FullName,
+                       p.VaccinationStatus, p.VaccinationExpiryDate
+                FROM dbo.Pets p
+                JOIN dbo.Owners o ON p.OwnerID = o.OwnerID
+                ORDER BY p.PetName, p.PetID
+                """
+            ).fetchall()
+
+        if request.method == "POST":
+            f = request.form
+            try:
+                pet_id = int(f.get("pet_id", ""))
+                visit_date = _parse_date(f.get("visit_date"), "visit date")
+                diagnosis = _check_nvarchar255(f.get("diagnosis"), "Diagnosis")
+                prescription = _check_nvarchar255(f.get("prescription"), "Prescription")
+                fee = _parse_fee(f.get("treatment_fee"), "Treatment fee")
+                update_vacc = f.get("update_vaccination") == "yes"
+                vacc_status = f.get("vaccination_status", "").strip()
+                vacc_expiry = _parse_date(
+                    f.get("vaccination_expiry_date"),
+                    "vaccination expiry date",
+                    required=False,
                 )
-                return render_template("medical/layout.html"), 403
-            return fn(*args, **kwargs)
-        return wrapper
-    return decorator
+                if update_vacc and vacc_status not in VACCINATION_STATUSES:
+                    raise ValueError("Choose a valid vaccination status.")
 
+                with transaction(connect) as cur:
+                    pet_exists = cur.execute(
+                        "SELECT PetID FROM dbo.Pets WHERE PetID = ?", pet_id
+                    ).fetchone()
+                    if not pet_exists:
+                        raise ValueError("Selected pet was not found.")
 
-# ==========================================================
-# PART A: MEDICAL RECORDS ROUTES (Vet & Admin)
-# ==========================================================
+                    cur.execute(
+                        """
+                        INSERT INTO dbo.Medical_Records
+                            (PetID, VetUserID, VisitDate, Diagnosis, Prescription, TreatmentFee)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        """,
+                        pet_id,
+                        g.user[0],
+                        visit_date,
+                        diagnosis,
+                        prescription,
+                        fee,
+                    )
 
-@medical_billing_bp.route("/medical-records")
-@roles_required("Vet", "Admin")
-def list_medical_records():
-    return render_template("medical/list.html", records=SAMPLE_MEDICAL_RECORDS)
+                    if update_vacc:
+                        cur.execute(
+                            """
+                            UPDATE dbo.Pets
+                            SET VaccinationStatus = ?, VaccinationExpiryDate = ?
+                            WHERE PetID = ?
+                            """,
+                            vacc_status,
+                            vacc_expiry,
+                            pet_id,
+                        )
 
+                flash("Medical record saved.")
+                return redirect(url_for("member3.medical_records"))
+            except ValueError as exc:
+                flash(str(exc))
 
-@medical_billing_bp.route("/medical-records/add", methods=["GET", "POST"])
-@roles_required("Vet")
-def add_medical_record():
-    if request.method == "POST":
-        try:
-            pet_id = int(request.form["pet_id"])
-            treatment_fee = Decimal(request.form["treatment_fee"]).quantize(Decimal("0.01"))
-        except (ValueError, InvalidOperation, KeyError):
-            flash("Please select a valid pet and enter a valid fee.", "danger")
-            return redirect(url_for("medical_billing.add_medical_record"))
+        return render_template(
+            "member3/medical_record_form.html",
+            mode="create",
+            pets=pets,
+            record=None,
+            today=date.today().isoformat(),
+            statuses=VACCINATION_STATUSES,
+        )
 
-        diagnosis = request.form.get("diagnosis", "").strip()
-        prescription = request.form.get("prescription", "").strip()
+    @bp.route("/medical-records/<int:record_id>/edit", methods=["GET", "POST"])
+    @require("Veterinarian")
+    def edit_medical_record(record_id):
+        with transaction(connect) as cur:
+            record = cur.execute(
+                """
+                SELECT m.RecordID, m.PetID, m.VisitDate, m.Diagnosis,
+                       m.Prescription, m.TreatmentFee,
+                       p.PetName, p.Species, o.FullName,
+                       p.VaccinationStatus, p.VaccinationExpiryDate
+                FROM dbo.Medical_Records m
+                JOIN dbo.Pets p ON m.PetID = p.PetID
+                JOIN dbo.Owners o ON p.OwnerID = o.OwnerID
+                WHERE m.RecordID = ?
+                """,
+                record_id,
+            ).fetchone()
+        if not record:
+            abort(404)
 
-        if not diagnosis or not prescription or treatment_fee < 0:
-            flash("Diagnosis, Prescription, and a non-negative Treatment Fee are required.", "danger")
-            return redirect(url_for("medical_billing.add_medical_record"))
+        if request.method == "POST":
+            f = request.form
+            try:
+                visit_date = _parse_date(f.get("visit_date"), "visit date")
+                diagnosis = _check_nvarchar255(f.get("diagnosis"), "Diagnosis")
+                prescription = _check_nvarchar255(f.get("prescription"), "Prescription")
+                fee = _parse_fee(f.get("treatment_fee"), "Treatment fee")
+                update_vacc = f.get("update_vaccination") == "yes"
+                vacc_status = f.get("vaccination_status", "").strip()
+                vacc_expiry = _parse_date(
+                    f.get("vaccination_expiry_date"),
+                    "vaccination expiry date",
+                    required=False,
+                )
+                if update_vacc and vacc_status not in VACCINATION_STATUSES:
+                    raise ValueError("Choose a valid vaccination status.")
 
-        pet = next((p for p in SAMPLE_PETS if p["PetID"] == pet_id), None)
-        if not pet:
-            flash("Selected pet was not found.", "danger")
-            return redirect(url_for("medical_billing.add_medical_record"))
+                with transaction(connect) as cur:
+                    updated = cur.execute(
+                        """
+                        UPDATE dbo.Medical_Records
+                        SET VisitDate = ?, Diagnosis = ?, Prescription = ?, TreatmentFee = ?
+                        OUTPUT INSERTED.RecordID
+                        WHERE RecordID = ?
+                        """,
+                        visit_date,
+                        diagnosis,
+                        prescription,
+                        fee,
+                        record_id,
+                    ).fetchone()
+                    if not updated:
+                        abort(404)
 
-        next_id = max((r["RecordID"] for r in SAMPLE_MEDICAL_RECORDS), default=0) + 1
-        SAMPLE_MEDICAL_RECORDS.insert(0, {
-            "RecordID": next_id,
-            "PetID": pet["PetID"],
-            "PetName": pet["PetName"],
-            "Species": pet["Species"],
-            "OwnerName": pet["OwnerName"],
-            "VetUserID": session.get("user_id", 3),
-            "VisitDate": date.today().isoformat(),
-            "Diagnosis": diagnosis,
-            "Prescription": prescription,
-            "TreatmentFee": treatment_fee,
-        })
-        flash(f"Medical Record #{next_id} saved!", "success")
-        return redirect(url_for("medical_billing.list_medical_records"))
+                    if update_vacc:
+                        cur.execute(
+                            """
+                            UPDATE dbo.Pets
+                            SET VaccinationStatus = ?, VaccinationExpiryDate = ?
+                            WHERE PetID = ?
+                            """,
+                            vacc_status,
+                            vacc_expiry,
+                            record[1],
+                        )
 
-    return render_template("medical/form.html", pets=SAMPLE_PETS, record=None)
+                flash(f"Medical record #{record_id} updated.")
+                return redirect(url_for("member3.medical_records"))
+            except ValueError as exc:
+                flash(str(exc))
 
+        return render_template(
+            "member3/medical_record_form.html",
+            mode="edit",
+            pets=[],
+            record=record,
+            today=date.today().isoformat(),
+            statuses=VACCINATION_STATUSES,
+        )
 
-@medical_billing_bp.route("/medical-records/edit/<int:record_id>", methods=["GET", "POST"])
-@roles_required("Vet")
-def edit_medical_record(record_id):
-    record = next((r for r in SAMPLE_MEDICAL_RECORDS if r["RecordID"] == record_id), None)
-    if not record:
-        flash("Medical record not found.", "danger")
-        return redirect(url_for("medical_billing.list_medical_records"))
+    @bp.post("/medical-records/<int:record_id>/delete")
+    @require("Veterinarian")
+    def delete_medical_record(record_id):
+        with transaction(connect) as cur:
+            linked = cur.execute(
+                "SELECT InvoiceID FROM dbo.Invoices WHERE RecordID = ?",
+                record_id,
+            ).fetchone()
+            if linked:
+                flash(
+                    f"Cannot delete record #{record_id} because it is linked to Invoice #{linked[0]}."
+                )
+                return redirect(url_for("member3.medical_records"))
 
-    if request.method == "POST":
-        diagnosis = request.form.get("diagnosis", "").strip()
-        prescription = request.form.get("prescription", "").strip()
-        try:
-            treatment_fee = Decimal(request.form["treatment_fee"]).quantize(Decimal("0.01"))
-        except (ValueError, InvalidOperation, KeyError):
-            flash("Invalid treatment fee.", "danger")
-            return redirect(url_for("medical_billing.edit_medical_record", record_id=record_id))
+            deleted = cur.execute(
+                "DELETE FROM dbo.Medical_Records OUTPUT DELETED.RecordID WHERE RecordID = ?",
+                record_id,
+            ).fetchone()
+            if not deleted:
+                abort(404)
 
-        if not diagnosis or not prescription or treatment_fee < 0:
-            flash("Diagnosis, Prescription, and a non-negative fee are required.", "danger")
-            return redirect(url_for("medical_billing.edit_medical_record", record_id=record_id))
+        flash(f"Medical record #{record_id} deleted.")
+        return redirect(url_for("member3.medical_records"))
 
-        record["Diagnosis"] = diagnosis
-        record["Prescription"] = prescription
-        record["TreatmentFee"] = treatment_fee
-        flash(f"Medical Record #{record_id} updated.", "success")
-        return redirect(url_for("medical_billing.list_medical_records"))
+    # =========================================================================
+    # COMBINED INVOICING & REPORTING (Receptionist, Administrator, Pet Owner)
+    # =========================================================================
 
-    return render_template("medical/form.html", pets=SAMPLE_PETS, record=record)
+    @bp.get("/invoices")
+    @require("Receptionist", "Administrator", "Pet Owner")
+    def invoices():
+        role = g.user[2]
+        summary = None
 
+        with transaction(connect) as cur:
+            # Clinical Diagnosis/Prescription are intentionally excluded from invoices.
+            if role == "Pet Owner":
+                rows = cur.execute(
+                    """
+                    SELECT i.InvoiceID, i.IssuedDate, o.FullName AS OwnerName,
+                           p.PetName, b.ServiceType, b.KennelNo,
+                           i.BookingID, i.RecordID,
+                           i.ClinicFee, i.BoardingFee, i.TotalAmount, i.PaymentStatus
+                    FROM dbo.Invoices i
+                    JOIN dbo.Owners o ON i.OwnerID = o.OwnerID
+                    JOIN dbo.Appointments_Boarding b ON i.BookingID = b.BookingID
+                    JOIN dbo.Pets p ON b.PetID = p.PetID
+                    WHERE o.UserID = ?
+                    ORDER BY i.IssuedDate DESC, i.InvoiceID DESC
+                    """,
+                    g.user[0],
+                ).fetchall()
+            else:
+                rows = cur.execute(
+                    """
+                    SELECT i.InvoiceID, i.IssuedDate, o.FullName AS OwnerName,
+                           p.PetName, b.ServiceType, b.KennelNo,
+                           i.BookingID, i.RecordID,
+                           i.ClinicFee, i.BoardingFee, i.TotalAmount, i.PaymentStatus
+                    FROM dbo.Invoices i
+                    JOIN dbo.Owners o ON i.OwnerID = o.OwnerID
+                    JOIN dbo.Appointments_Boarding b ON i.BookingID = b.BookingID
+                    JOIN dbo.Pets p ON b.PetID = p.PetID
+                    ORDER BY i.IssuedDate DESC, i.InvoiceID DESC
+                    """
+                ).fetchall()
 
-@medical_billing_bp.route("/medical-records/delete/<int:record_id>", methods=["POST"])
-@roles_required("Vet", "Admin")
-def delete_medical_record(record_id):
-    global SAMPLE_MEDICAL_RECORDS
-    # Protect foreign-key integrity: block deletion if already linked to an invoice
-    if any(inv["RecordID"] == record_id for inv in SAMPLE_INVOICES):
-        flash(f"Cannot delete Medical Record #{record_id} because it is already linked to an invoice.", "warning")
-        return redirect(url_for("medical_billing.list_medical_records"))
+                rev = cur.execute(
+                    """
+                    SELECT
+                        COALESCE(SUM(CASE WHEN PaymentStatus = 'Paid' THEN TotalAmount ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN PaymentStatus = 'Unpaid' THEN TotalAmount ELSE 0 END), 0),
+                        COUNT(*)
+                    FROM dbo.Invoices
+                    """
+                ).fetchone()
+                occ = cur.execute(
+                    """
+                    SELECT COUNT(*)
+                    FROM dbo.Appointments_Boarding
+                    WHERE ServiceType = 'Boarding'
+                      AND BookingStatus IN ('Scheduled', 'Checked-In')
+                    """
+                ).fetchone()
+                summary = {
+                    "paid_revenue": rev[0],
+                    "unpaid_revenue": rev[1],
+                    "total_invoices": rev[2],
+                    "active_boarding": occ[0],
+                }
 
-    SAMPLE_MEDICAL_RECORDS = [r for r in SAMPLE_MEDICAL_RECORDS if r["RecordID"] != record_id]
-    flash(f"Medical Record #{record_id} deleted.", "info")
-    return redirect(url_for("medical_billing.list_medical_records"))
+        return render_template(
+            "member3/invoices.html",
+            invoices=rows,
+            summary=summary,
+            can_manage=(role == "Receptionist"),
+            is_owner=(role == "Pet Owner"),
+        )
 
+    @bp.route("/invoices/generate", methods=["GET", "POST"])
+    @require("Receptionist")
+    def generate_invoice():
+        with transaction(connect) as cur:
+            booking_rows = cur.execute(
+                """
+                SELECT b.BookingID, b.PetID, p.OwnerID, o.FullName, p.PetName,
+                       b.ServiceType, b.StartDateTime, b.EndDateTime, b.KennelNo, b.BookingStatus
+                FROM dbo.Appointments_Boarding b
+                JOIN dbo.Pets p ON b.PetID = p.PetID
+                JOIN dbo.Owners o ON p.OwnerID = o.OwnerID
+                WHERE b.BookingStatus <> 'Cancelled'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM dbo.Invoices i WHERE i.BookingID = b.BookingID
+                  )
+                ORDER BY b.StartDateTime DESC, b.BookingID DESC
+                """
+            ).fetchall()
 
-# ==========================================================
-# PART B: COMBINED INVOICING ROUTES (Receptionist, Admin, Owner)
-# ==========================================================
+            record_rows = cur.execute(
+                """
+                SELECT m.RecordID, m.PetID, p.PetName, m.VisitDate, m.TreatmentFee
+                FROM dbo.Medical_Records m
+                JOIN dbo.Pets p ON m.PetID = p.PetID
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM dbo.Invoices i WHERE i.RecordID = m.RecordID
+                )
+                ORDER BY m.VisitDate DESC, m.RecordID DESC
+                """
+            ).fetchall()
 
-@medical_billing_bp.route("/invoices")
-@roles_required("Receptionist", "Admin", "Owner")
-def list_invoices():
-    if session.get("role") == "Owner":
-        visible_invoices = [
-            inv for inv in SAMPLE_INVOICES
-            if inv["OwnerUserID"] == session.get("user_id", 1)
+        bookings = [
+            {
+                "booking_id": r[0],
+                "pet_id": r[1],
+                "owner_id": r[2],
+                "owner_name": r[3],
+                "pet_name": r[4],
+                "service_type": r[5],
+                "start_dt": r[6],
+                "end_dt": r[7],
+                "kennel_no": r[8],
+                "status": r[9],
+                "suggested_boarding_fee": _suggested_boarding_fee(r[5], r[6], r[7]),
+            }
+            for r in booking_rows
         ]
-    else:
-        visible_invoices = SAMPLE_INVOICES
 
-    paid_total = sum(
-        (inv["TotalAmount"] for inv in visible_invoices if inv["PaymentStatus"] == "Paid"),
-        Decimal("0.00"),
-    )
-    unpaid_total = sum(
-        (inv["TotalAmount"] for inv in visible_invoices if inv["PaymentStatus"] == "Unpaid"),
-        Decimal("0.00"),
-    )
+        if request.method == "POST":
+            f = request.form
+            try:
+                booking_id = int(f.get("booking_id", ""))
+                record_raw = f.get("record_id", "").strip()
+                record_id = int(record_raw) if record_raw else None
 
-    return render_template(
-        "invoices/list.html",
-        invoices=visible_invoices,
-        paid_total=paid_total,
-        unpaid_total=unpaid_total,
-    )
+                clinic_raw = f.get("clinic_fee", "").strip()
+                boarding_fee = _parse_fee(f.get("boarding_fee"), "Boarding fee")
 
+                with transaction(connect) as cur:
+                    booking = cur.execute(
+                        """
+                        SELECT b.BookingID, b.PetID, p.OwnerID, b.BookingStatus
+                        FROM dbo.Appointments_Boarding b
+                        JOIN dbo.Pets p ON b.PetID = p.PetID
+                        WHERE b.BookingID = ?
+                        """,
+                        booking_id,
+                    ).fetchone()
+                    if not booking or booking[3] == "Cancelled":
+                        raise ValueError("Selected booking is invalid or cancelled.")
 
-@medical_billing_bp.route("/invoices/generate", methods=["GET", "POST"])
-@roles_required("Receptionist", "Admin")
-def generate_invoice():
-    invoiced_booking_ids = {inv["BookingID"] for inv in SAMPLE_INVOICES}
+                    owner_id = booking[2]
+                    pet_id = booking[1]
 
-    if request.method == "POST":
-        try:
-            booking_id = int(request.form["booking_id"])
-            record_id_raw = request.form.get("record_id", "").strip()
-            record_id = int(record_id_raw) if record_id_raw else None
-        except (ValueError, KeyError):
-            flash("Invalid booking or medical record selection.", "danger")
-            return redirect(url_for("medical_billing.generate_invoice"))
+                    if record_id is not None:
+                        rec = cur.execute(
+                            "SELECT RecordID, PetID, TreatmentFee FROM dbo.Medical_Records WHERE RecordID = ?",
+                            record_id,
+                        ).fetchone()
+                        if not rec:
+                            raise ValueError("Selected medical record was not found.")
+                        if rec[1] != pet_id:
+                            raise ValueError(
+                                "The selected medical record belongs to a different pet than the booking."
+                            )
+                        clinic_fee = (
+                            _parse_fee(clinic_raw, "Clinic fee")
+                            if clinic_raw
+                            else Decimal(rec[2]).quantize(Decimal("0.01"))
+                        )
+                    else:
+                        clinic_fee = _parse_fee(clinic_raw, "Clinic fee")
 
-        if booking_id in invoiced_booking_ids:
-            flash(f"Booking #{booking_id} already has an invoice.", "warning")
-            return redirect(url_for("medical_billing.list_invoices"))
+                    # Always calculate TotalAmount on the server to prevent form tampering.
+                    total_amount = (clinic_fee + boarding_fee).quantize(Decimal("0.01"))
+                    if total_amount <= 0:
+                        raise ValueError(
+                            "Combined invoice total must be greater than RM 0.00."
+                        )
 
-        booking = next((b for b in SAMPLE_BOOKINGS if b["BookingID"] == booking_id), None)
-        if not booking:
-            flash("Selected booking was not found.", "danger")
-            return redirect(url_for("medical_billing.generate_invoice"))
+                    cur.execute(
+                        """
+                        INSERT INTO dbo.Invoices
+                            (BookingID, RecordID, OwnerID, ClinicFee, BoardingFee, TotalAmount, PaymentStatus)
+                        VALUES (?, ?, ?, ?, ?, ?, 'Unpaid')
+                        """,
+                        booking_id,
+                        record_id,
+                        owner_id,
+                        clinic_fee,
+                        boarding_fee,
+                        total_amount,
+                    )
 
-        clinic_fee = Decimal("0.00")
-        if record_id is not None:
-            med = next((r for r in SAMPLE_MEDICAL_RECORDS if r["RecordID"] == record_id), None)
-            if not med or med["PetID"] != booking["PetID"]:
-                flash("Selected medical record does not match the booked pet.", "danger")
-                return redirect(url_for("medical_billing.generate_invoice"))
-            clinic_fee = med["TreatmentFee"]
+                flash(f"Combined invoice created (RM {total_amount:.2f}).")
+                return redirect(url_for("member3.invoices"))
+            except ValueError as exc:
+                flash(str(exc))
+            except pyodbc.IntegrityError:
+                flash(
+                    "An invoice already exists for that booking or medical record."
+                )
 
-        boarding_fee = calculate_boarding_fee(booking)
-        total_amount = (clinic_fee + boarding_fee).quantize(Decimal("0.01"))
-        next_id = max((inv["InvoiceID"] for inv in SAMPLE_INVOICES), default=0) + 1
+        return render_template(
+            "member3/invoice_generate.html",
+            bookings=bookings,
+            records=record_rows,
+        )
 
-        SAMPLE_INVOICES.insert(0, {
-            "InvoiceID": next_id,
-            "BookingID": booking["BookingID"],
-            "ServiceType": booking["ServiceType"],
-            "PetName": booking["PetName"],
-            "RecordID": record_id,
-            "OwnerID": booking["OwnerID"],
-            "OwnerUserID": booking["OwnerUserID"],
-            "OwnerName": booking["OwnerName"],
-            "ClinicFee": clinic_fee,
-            "BoardingFee": boarding_fee,
-            "TotalAmount": total_amount,
-            "PaymentStatus": "Unpaid",
-            "IssuedDate": date.today().isoformat(),
-        })
-        flash(f"Combined Invoice #{next_id} generated (Total: RM {total_amount:.2f}).", "success")
-        return redirect(url_for("medical_billing.list_invoices"))
+    @bp.post("/invoices/<int:invoice_id>/pay")
+    @require("Receptionist")
+    def mark_invoice_paid(invoice_id):
+        with transaction(connect) as cur:
+            updated = cur.execute(
+                """
+                UPDATE dbo.Invoices
+                SET PaymentStatus = 'Paid'
+                OUTPUT INSERTED.InvoiceID
+                WHERE InvoiceID = ? AND PaymentStatus = 'Unpaid'
+                """,
+                invoice_id,
+            ).fetchone()
+            if not updated:
+                flash(f"Invoice #{invoice_id} is already paid or could not be found.")
+                return redirect(url_for("member3.invoices"))
 
-    # GET: Only show bookings without an invoice yet (enforces UNIQUE BookingID)
-    uninvoiced_bookings = []
-    for b in SAMPLE_BOOKINGS:
-        if b["BookingID"] not in invoiced_booking_ids:
-            b_copy = dict(b)
-            b_copy["EstimatedBoardingFee"] = calculate_boarding_fee(b)
-            uninvoiced_bookings.append(b_copy)
+        flash(f"Invoice #{invoice_id} marked as Paid.")
+        return redirect(url_for("member3.invoices"))
 
-    return render_template(
-        "invoices/generate.html",
-        uninvoiced_bookings=uninvoiced_bookings,
-        records=SAMPLE_MEDICAL_RECORDS,
-    )
-
-
-@medical_billing_bp.route("/invoices/pay/<int:invoice_id>", methods=["POST"])
-@roles_required("Receptionist", "Admin")
-def mark_invoice_paid(invoice_id):
-    invoice = next((inv for inv in SAMPLE_INVOICES if inv["InvoiceID"] == invoice_id), None)
-    if not invoice:
-        flash("Invoice not found.", "danger")
-        return redirect(url_for("medical_billing.list_invoices"))
-
-    if invoice["PaymentStatus"] == "Unpaid":
-        invoice["PaymentStatus"] = "Paid"
-        flash(f"Invoice #{invoice_id} marked as Paid.", "success")
-    return redirect(url_for("medical_billing.list_invoices"))
-
-
-# ==========================================================
-# STANDALONE PREVIEW RUNNER (For testing Member 3 pages solo)
-# ==========================================================
-if __name__ == "__main__":
-    preview_app = Flask(__name__, template_folder="templates", static_folder="static")
-    preview_app.secret_key = "pawcare-frontend-preview-key"
-    preview_app.register_blueprint(medical_billing_bp)
-
-    @preview_app.before_request
-    def set_default_preview_session():
-        session.setdefault("user_id", 3)
-        session.setdefault("role", "Vet")
-
-    @preview_app.route("/")
-    def index():
-        return redirect(url_for("medical_billing.list_medical_records"))
-
-    @preview_app.route("/switch-role/<role_name>")
-    def switch_role(role_name):
-        if role_name in ("Vet", "Admin", "Receptionist", "BoardingStaff", "Owner"):
-            session["role"] = role_name
-            session["user_id"] = 1 if role_name == "Owner" else 3
-        return redirect(request.referrer or url_for("medical_billing.list_medical_records"))
-
-    preview_app.run(debug=True, port=5000)
+    return bp

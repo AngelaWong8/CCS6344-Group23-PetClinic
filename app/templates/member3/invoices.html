@@ -1,0 +1,118 @@
+{% extends "member1/base.html" %}
+{% block title %}Combined Invoices{% endblock %}
+{% block size %}wide{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='member3.css') }}">
+<section>
+  <div class="m3-bar">
+    <div>
+      <div class="eyebrow">{{ 'My Billing History' if is_owner else 'Billing & Reporting' }}</div>
+      <h1>{{ 'My Invoices' if is_owner else 'Combined Invoices & Summary' }}</h1>
+    </div>
+    <div class="m3-actions">
+      {% if can_manage %}
+        <a href="{{ url_for('member3.generate_invoice') }}" class="m3-btn">+ Generate Combined Invoice</a>
+        <a href="{{ url_for('directory') }}" class="m3-btn m3-btn-quiet">Owner Directory</a>
+      {% elif is_owner %}
+        <a href="{{ url_for('profile') }}" class="m3-btn m3-btn-quiet">My Profile</a>
+      {% elif g.user[2] == 'Administrator' %}
+        <a href="{{ url_for('member3.medical_records') }}" class="m3-btn m3-btn-quiet">Medical Records</a>
+        <a href="{{ url_for('admin') }}" class="m3-btn m3-btn-quiet">Admin Panel</a>
+      {% endif %}
+    </div>
+  </div>
+  <p>
+    {% if is_owner %}
+      Your consolidated clinic and boarding invoices. Clinical notes are kept private to veterinary records.
+    {% else %}
+      Consolidated clinic and boarding charges per booking. Clinical diagnoses and prescriptions are excluded from billing views.
+    {% endif %}
+  </p>
+
+  {% if summary %}
+  <div class="m3-cards">
+    <div class="m3-card">
+      <div class="m3-card-label">Paid Revenue</div>
+      <div class="m3-card-value">RM {{ "%.2f"|format(summary.paid_revenue) }}</div>
+    </div>
+    <div class="m3-card">
+      <div class="m3-card-label">Outstanding Unpaid</div>
+      <div class="m3-card-value">RM {{ "%.2f"|format(summary.unpaid_revenue) }}</div>
+    </div>
+    <div class="m3-card">
+      <div class="m3-card-label">Total Invoices</div>
+      <div class="m3-card-value">{{ summary.total_invoices }}</div>
+    </div>
+    <div class="m3-card">
+      <div class="m3-card-label">Active Boarding Stays</div>
+      <div class="m3-card-value">{{ summary.active_boarding }}</div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if invoices %}
+  <div class="m3-table-wrap">
+    <table class="m3-table">
+      <thead>
+        <tr>
+          <th>Invoice</th>
+          <th>Issued</th>
+          {% if not is_owner %}<th>Owner</th>{% endif %}
+          <th>Pet &amp; Service</th>
+          <th>Refs</th>
+          <th class="m3-num">Clinic (RM)</th>
+          <th class="m3-num">Boarding (RM)</th>
+          <th class="m3-num">Total (RM)</th>
+          <th>Status</th>
+          {% if can_manage %}<th>Action</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for inv in invoices %}
+        <tr>
+          <td><strong>#{{ inv[0] }}</strong></td>
+          <td>{{ inv[1] }}</td>
+          {% if not is_owner %}<td>{{ inv[2] }}</td>{% endif %}
+          <td>
+            <strong>{{ inv[3] }}</strong>
+            <span class="m3-sub">{{ inv[4] }}{% if inv[5] %} · Kennel {{ inv[5] }}{% endif %}</span>
+          </td>
+          <td>
+            Booking #{{ inv[6] }}
+            <span class="m3-sub">
+              {% if inv[7] %}Medical #{{ inv[7] }}{% else %}Boarding-only{% endif %}
+            </span>
+          </td>
+          <td class="m3-num">{{ "%.2f"|format(inv[8]) }}</td>
+          <td class="m3-num">{{ "%.2f"|format(inv[9]) }}</td>
+          <td class="m3-num"><strong>{{ "%.2f"|format(inv[10]) }}</strong></td>
+          <td>
+            {% if inv[11] == 'Paid' %}
+              <span class="m3-badge m3-badge-ok">Paid</span>
+            {% else %}
+              <span class="m3-badge m3-badge-warn">Unpaid</span>
+            {% endif %}
+          </td>
+          {% if can_manage %}
+          <td>
+            {% if inv[11] == 'Unpaid' %}
+            <form method="post" action="{{ url_for('member3.mark_invoice_paid', invoice_id=inv[0]) }}" class="m3-inline-form" data-confirm="Mark Invoice #{{ inv[0] }} (RM {{ '%.2f'|format(inv[10]) }}) as Paid?">
+              <input type="hidden" name="csrf" value="{{ session.csrf }}">
+              <button type="submit" class="m3-btn m3-btn-sm">Mark Paid</button>
+            </form>
+            {% else %}
+              <span class="m3-sub">Settled</span>
+            {% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="m3-empty">No invoices found.</div>
+  {% endif %}
+</section>
+<script src="{{ url_for('static', filename='member3.js') }}" defer></script>
+{% endblock %}
