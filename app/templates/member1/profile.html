@@ -1,0 +1,13 @@
+{% extends "member1/base.html" %}
+{% block title %}Owner profile{% endblock %}
+{% block content %}
+<section><div class="eyebrow">Owner profile</div><h1>{{ row[0] }}</h1>
+<p>Keep the clinic up to date with current contact details.</p>
+<form method="post">{{ token() }}
+<label>Phone number<input type="tel" name="phone" maxlength="20" value="{{ row[1] }}" required></label>
+<label>Email<input type="email" name="email" maxlength="100" value="{{ row[2] }}" required></label>
+<label>Home address<input name="address" maxlength="255" value="{{ row[3] }}" required></label>
+<button class="primary">Save changes</button></form>
+{% if g.user[2]=='Receptionist' %}<div class="below"><a href="{{ url_for('directory') }}">All owners</a></div>{% endif %}
+</section>
+{% endblock %}

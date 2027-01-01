@@ -1,0 +1,15 @@
+{% extends "member1/base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block size %}login{% endblock %}
+{% block content %}
+<section>
+<div class="eyebrow">Clinic portal</div><h1>Welcome back</h1>
+<p>Sign in to your owner or staff account.</p>
+<form method="post">{{ token() }}
+<label>Username<input name="username" autocomplete="username" maxlength="50" required autofocus></label>
+<label>Password<input type="password" autocomplete="current-password" name="password" maxlength="128" required></label>
+<button class="primary">Sign in</button>
+</form>
+<div class="below">New pet owner? <a href="{{ url_for('register') }}">Create an account</a></div>
+</section>
+{% endblock %}

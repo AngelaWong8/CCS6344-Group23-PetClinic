@@ -1,0 +1,6 @@
+{% extends "member1/base.html" %}
+{% block title %}Staff{% endblock %}
+{% block content %}
+<section><div class="eyebrow">{{ g.user[2] }}</div><h1>Signed in</h1>
+<p>Your {{ g.user[2] | lower }} account is active. This account module does not include clinical records or boarding bookings.</p></section>
+{% endblock %}
