@@ -13,8 +13,22 @@
 <svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><rect width="48" height="48" rx="15" fill="#126654"/>
 <g fill="#f9f8ef"><ellipse cx="10" cy="21" rx="3.5" ry="5"/><ellipse cx="19" cy="13" rx="4" ry="5.5"/><ellipse cx="29" cy="13" rx="4" ry="5.5"/><ellipse cx="38" cy="21" rx="3.5" ry="5"/>
 <path d="M13 31Q24 11 35 31Q40 42 27 38Q24 37 21 38Q8 42 13 31Z"/></g></svg>PawCare</a>
-{% if g.user %}<span class="who">{{ g.user[1] }} · {{ g.user[2] }}</span>
-<form method="post" action="{{ url_for('logout') }}">{{ token() }}<button class="quiet">Sign out</button></form>
+{% if g.user %}
+  {% if g.user[2] == 'Pet Owner' %}
+    <a href="{{ url_for('profile') }}">Profile</a>
+    <a href="{{ url_for('member3.invoices') }}">My Invoices</a>
+  {% elif g.user[2] == 'Receptionist' %}
+    <a href="{{ url_for('directory') }}">Owners</a>
+    <a href="{{ url_for('member3.invoices') }}">Invoices</a>
+  {% elif g.user[2] == 'Veterinarian' %}
+    <a href="{{ url_for('member3.medical_records') }}">Medical Records</a>
+  {% elif g.user[2] == 'Administrator' %}
+    <a href="{{ url_for('admin') }}">Admin</a>
+    <a href="{{ url_for('member3.medical_records') }}">Medical Records</a>
+    <a href="{{ url_for('member3.invoices') }}">Invoices</a>
+  {% endif %}
+  <span class="who">{{ g.user[1] }} · {{ g.user[2] }}</span>
+  <form method="post" action="{{ url_for('logout') }}">{{ token() }}<button class="quiet">Sign out</button></form>
 {% else %}<span class="who">Veterinary Clinic &amp; Boarding Centre</span>{% endif %}
 </nav></header>
 <main class="{% block size %}normal{% endblock %}">

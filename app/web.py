@@ -309,5 +309,6 @@ def create_app(connect, key):
                 abort(409)
         flash("Account updated.")
         return redirect(url_for("admin"))
+    
     app.register_blueprint(create_member3_bp(connect))
     return app
