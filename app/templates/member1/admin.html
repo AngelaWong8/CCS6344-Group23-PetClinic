@@ -1,0 +1,25 @@
+{% extends "member1/base.html" %}
+{% block size %}wide{% endblock %}
+{% block title %}User accounts{% endblock %}
+{% block content %}
+<section><div class="eyebrow">Administration</div><h1>User accounts</h1>
+<p>Manage staff roles and account access. Administrator accounts are protected.</p>
+<details><summary>Create a staff account</summary>
+<form class="staff" action="{{ url_for('staff') }}" method="post">{{ token() }}
+<label>Username<input name="username" minlength="3" maxlength="50" required></label>
+<label>Password (15–128 characters)<input name="password" type="password" minlength="15" maxlength="128" autocomplete="new-password" required></label>
+<label>Role<select name="role">{% for role in staff %}<option>{{ role }}</option>{% endfor %}</select></label>
+<button>Create</button></form></details>
+{% for row in rows %}
+<form class="record" method="post" action="{{ url_for('manage',uid=row[0]) }}">
+{{ token() }}
+<div><strong>{{ row[1] }}</strong><small>Last login (UTC) &nbsp; {{ row[4] or 'Never' }}</small></div>
+{% if row[2] in staff %}
+<select name="role" aria-label="Role for {{ row[1] }}">{% for role in staff %}<option {% if row[2]==role %}selected{% endif %}>{{ role }}</option>{% endfor %}</select>
+{% else %}<span>{{ row[2] }}</span>{% endif %}
+{% if row[2]!='Administrator' %}<select name="status" aria-label="Status for {{ row[1] }}">{% for state in states %}<option {% if row[3]==state %}selected{% endif %}>{{ state }}</option>{% endfor %}</select>
+<button>Save</button>{% else %}<span>{{ row[3] }}</span><span>Protected</span>{% endif %}
+</form>
+{% endfor %}
+</section>
+{% endblock %}

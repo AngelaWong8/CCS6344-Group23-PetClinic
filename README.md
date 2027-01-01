@@ -1,6 +1,9 @@
 # CCS6344 Group 23 - PawCare Veterinary Clinic & Boarding Centre
 
-Tech Stack: Python (Flask, pyodbc, Waitress) | SQL Server 2022 Developer Edition | Windows Server 2022 & IIS
+Tech Stack: 
+- Python (Flask, pyodbc, Waitress)
+- SQL Server 2022 Developer Edition
+- Windows Server 2022 & IIS
 
 ## Branches
 - `main`: Integrated working app and SQL scripts

@@ -7,7 +7,6 @@ import pyodbc
 from flask import (
     Flask,
     abort,
-    app,
     flash,
     g,
     redirect,
@@ -199,8 +198,6 @@ def create_app(connect, key):
             return redirect(url_for("admin"))
         if g.user[2] == "Receptionist":
             return redirect(url_for("directory"))
-        if g.user[2] == "Veterinarian":
-            return redirect(url_for("member3.medical_records"))
         return render_template("member1/home.html")
 
     @app.get("/owners")
@@ -312,6 +309,5 @@ def create_app(connect, key):
                 abort(409)
         flash("Account updated.")
         return redirect(url_for("admin"))
-
     app.register_blueprint(create_member3_bp(connect))
     return app
