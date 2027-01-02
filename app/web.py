@@ -309,5 +309,7 @@ def create_app(connect, key):
                 abort(409)
         flash("Account updated.")
         return redirect(url_for("admin"))
-
+    from app.member2 import bp as member2_bp
+    app.config["DB_CONNECT"] = connect
+    app.register_blueprint(member2_bp)
     return app

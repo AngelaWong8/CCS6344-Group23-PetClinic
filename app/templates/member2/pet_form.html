@@ -1,0 +1,49 @@
+{% extends "member2/base_m2.html" %}
+{% block title %}{{ 'Add Pet' if mode == 'new' else 'Edit Pet' }} — PawCare{% endblock %}
+{% block content %}
+<h1>{{ 'Add Pet' if mode == 'new' else 'Edit Pet #' ~ pet_id }}</h1>
+
+<form method="post">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+
+  {% if is_staff %}
+    <label for="owner_id">Owner</label>
+    <select id="owner_id" name="owner_id" required>
+      {% for o in owners %}
+        <option value="{{ o[0] }}" {% if pet.get('owner_id')|string == o[0]|string %}selected{% endif %}>
+          {{ o[1] }} (#{{ o[0] }})
+        </option>
+      {% endfor %}
+    </select>
+  {% endif %}
+
+  <label for="pet_name">Pet Name</label>
+  <input id="pet_name" name="pet_name" type="text" maxlength="50" required value="{{ pet.get('pet_name', '') }}">
+
+  <label for="species">Species</label>
+  <input id="species" name="species" type="text" maxlength="30" required value="{{ pet.get('species', '') }}">
+
+  <label for="breed">Breed (optional)</label>
+  <input id="breed" name="breed" type="text" maxlength="50" value="{{ pet.get('breed', '') }}">
+
+  <label for="age">Age (years, optional)</label>
+  <input id="age" name="age" type="number" min="0" max="50" value="{{ pet.get('age', '') }}">
+
+  <label for="vaccination_status">Vaccination Status</label>
+  <select id="vaccination_status" name="vaccination_status" required>
+    {% for s in vacc_statuses %}
+      <option value="{{ s }}" {% if pet.get('vaccination_status') == s %}selected{% endif %}>{{ s }}</option>
+    {% endfor %}
+  </select>
+
+  <label for="vaccination_expiry_date">Vaccination Expiry Date</label>
+  <input id="vaccination_expiry_date" name="vaccination_expiry_date" type="date"
+         value="{{ pet.get('vaccination_expiry_date', '') }}">
+
+  <label for="allergies">Allergies (optional)</label>
+  <input id="allergies" name="allergies" type="text" maxlength="200" value="{{ pet.get('allergies', '') }}">
+
+  <button type="submit">{{ 'Create Pet' if mode == 'new' else 'Save Changes' }}</button>
+  <a href="{{ url_for('member2.pets_list') }}">Cancel</a>
+</form>
+{% endblock %}

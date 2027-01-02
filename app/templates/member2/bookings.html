@@ -1,0 +1,44 @@
+{% extends "member2/base_m2.html" %}
+{% block title %}Appointments & Boarding — PawCare{% endblock %}
+{% block content %}
+<h1>Appointments &amp; Boarding</h1>
+
+{% if can_write %}
+  <p><a href="{{ url_for('member2.bookings_new') }}">+ New Booking</a></p>
+{% endif %}
+
+<table>
+  <thead>
+    <tr>
+      <th>ID</th><th>Pet</th><th>Owner</th><th>Service</th><th>Start</th>
+      <th>End</th><th>Kennel</th><th>Status</th><th>Vaccination</th><th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for b in bookings %}
+      <tr>
+        <td>{{ b[0] }}</td>
+        <td>{{ b[2] }} (#{{ b[1] }})</td>
+        <td>{{ b[3] }}</td>
+        <td>{{ b[4] }}</td>
+        <td>{{ b[5] }}</td>
+        <td>{{ b[6] or '-' }}</td>
+        <td>{{ b[7] or '-' }}</td>
+        <td>{{ b[8] }}</td>
+        <td>{{ b[9] }}{% if b[10] %} (exp {{ b[10] }}){% endif %}</td>
+        <td>
+          {% if can_write %}
+            <a href="{{ url_for('member2.bookings_edit', booking_id=b[0]) }}">Edit</a>
+            <form method="post" action="{{ url_for('member2.bookings_delete', booking_id=b[0]) }}">
+              <input type="hidden" name="csrf" value="{{ session.csrf }}">
+              <button type="submit">Delete</button>
+            </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="10">No bookings found.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
