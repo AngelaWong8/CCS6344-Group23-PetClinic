@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}PawCare{% endblock %} · PawCare</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='clinic.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='member2.css') }}">
+</head>
+<body>
+{% macro token() %}<input type="hidden" name="csrf" value="{{ session.csrf }}">{% endmacro %}
+<header><nav>
+  <a href="{{ url_for('home') if g.user else url_for('login') }}" class="brand">
+    <svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true">
+      <rect width="48" height="48" rx="15" fill="#126654"/>
+      <g fill="#f9f8ef">
+        <ellipse cx="10" cy="21" rx="3.5" ry="5"/><ellipse cx="19" cy="13" rx="4" ry="5.5"/>
+        <ellipse cx="29" cy="13" rx="4" ry="5.5"/><ellipse cx="38" cy="21" rx="3.5" ry="5"/>
+        <path d="M13 31Q24 11 35 31Q40 42 27 38Q24 37 21 38Q8 42 13 31Z"/>
+      </g>
+    </svg>PawCare</a>
+  {% if g.user %}
+    <div class="nav-links">
+      <a href="{{ url_for('home') }}" {% if request.endpoint == 'home' %}aria-current="page"{% endif %}>Home</a>
+      <a href="{{ url_for('member2.pets_list') }}" {% if request.endpoint and request.endpoint.startswith('member2.pets_') %}aria-current="page"{% endif %}>Pets</a>
+      <a href="{{ url_for('member2.bookings_list') }}" {% if request.endpoint and request.endpoint.startswith('member2.bookings_') %}aria-current="page"{% endif %}>Bookings</a>
+      {% if g.user[2] == 'Receptionist' %}
+        <a href="{{ url_for('directory') }}">Owners</a>
+      {% endif %}
+    </div>
+    <span class="who">{{ g.user[1] }} · {{ g.user[2] }}</span>
+    <form method="post" action="{{ url_for('logout') }}">{{ token() }}<button class="quiet">Sign out</button></form>
+  {% else %}
+    <span class="who">Veterinary Clinic &amp; Boarding Centre</span>
+  {% endif %}
+</nav></header>
+<main class="{% block size %}wide{% endblock %}">
+  {% for category, msg in get_flashed_messages(with_categories=true) %}
+    <p role="status" class="flash-{{ category|lower }}">{{ msg }}</p>
+  {% endfor %}
+  {% block content %}{% endblock %}
+</main>
+<footer>Local development &nbsp; / &nbsp; Use fictional records only</footer>
+</body></html>

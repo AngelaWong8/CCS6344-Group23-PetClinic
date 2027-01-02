@@ -1,0 +1,43 @@
+{% extends "member2/base_m2.html" %}
+{% block size %}normal{% endblock %}
+{% block title %}{{ 'Add Pet' if mode == 'new' else 'Edit Pet' }}{% endblock %}
+{% block content %}
+<section>
+  <div class="eyebrow">Pets</div>
+  <h1>{{ 'Add Pet' if mode == 'new' else 'Edit Pet #' ~ pet_id }}</h1>
+  <p>Enter pet details and current vaccination records.</p>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    {% if is_staff %}
+      <label for="owner_id">Owner
+        <select id="owner_id" name="owner_id" required>
+          {% for o in owners %}
+            <option value="{{ o[0] }}" {% if pet.get('owner_id')|string == o[0]|string %}selected{% endif %}>
+              {{ o[1] }} (#{{ o[0] }})
+            </option>
+          {% endfor %}
+        </select>
+      </label>
+    {% endif %}
+    <div class="grid">
+      <label for="pet_name">Pet Name<input id="pet_name" name="pet_name" type="text" maxlength="50" required value="{{ pet.get('pet_name', '') }}"></label>
+      <label for="species">Species<input id="species" name="species" type="text" maxlength="30" required value="{{ pet.get('species', '') }}"></label>
+      <label for="breed">Breed (optional)<input id="breed" name="breed" type="text" maxlength="50" value="{{ pet.get('breed', '') }}"></label>
+      <label for="age">Age (years, optional)<input id="age" name="age" type="number" min="0" max="50" value="{{ pet.get('age', '') }}"></label>
+      <label for="vaccination_status">Vaccination Status
+        <select id="vaccination_status" name="vaccination_status" required>
+          {% for s in vacc_statuses %}
+            <option value="{{ s }}" {% if pet.get('vaccination_status') == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label for="vaccination_expiry_date">Vaccination Expiry Date<input id="vaccination_expiry_date" name="vaccination_expiry_date" type="date" value="{{ pet.get('vaccination_expiry_date', '') }}"></label>
+    </div>
+    <label for="allergies">Allergies (optional)<input id="allergies" name="allergies" type="text" maxlength="200" value="{{ pet.get('allergies', '') }}"></label>
+    <div class="form-actions">
+      <button type="submit" class="primary">{{ 'Create Pet' if mode == 'new' else 'Save Changes' }}</button>
+    </div>
+  </form>
+  <div class="below"><a href="{{ url_for('member2.pets_list') }}">Cancel and return to pets</a></div>
+</section>
+{% endblock %}

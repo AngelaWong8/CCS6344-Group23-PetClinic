@@ -1,0 +1,55 @@
+{% extends "member2/base_m2.html" %}
+{% block title %}Appointments & Boarding{% endblock %}
+{% block content %}
+<section>
+  <div class="head-row">
+    <div>
+      <div class="eyebrow">Scheduling</div>
+      <h1>Appointments &amp; Boarding</h1>
+      <p>Consultations and kennel stays with vaccination and overlap checks.</p>
+    </div>
+    {% if can_write %}
+      <a class="btn" href="{{ url_for('member2.bookings_new') }}">+ New Booking</a>
+    {% endif %}
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th><th>Pet</th><th>Owner</th><th>Service</th><th>Start</th>
+          <th>End</th><th>Kennel</th><th>Status</th><th>Vaccination</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in bookings %}
+          <tr>
+            <td>#{{ b[0] }}</td>
+            <td><strong>{{ b[2] }}</strong> <small>(#{{ b[1] }})</small></td>
+            <td>{{ b[3] }}</td>
+            <td>{{ b[4] }}</td>
+            <td>{{ b[5] }}</td>
+            <td>{{ b[6] or '-' }}</td>
+            <td>{{ b[7] or '-' }}</td>
+            <td>{{ b[8] }}</td>
+            <td><span class="badge badge-{{ b[9]|lower }}">{{ b[9] }}</span>{% if b[10] %}<small>exp {{ b[10] }}</small>{% endif %}</td>
+            <td>
+              <div class="actions">
+                {% if can_write %}
+                  <a class="btn btn-quiet btn-sm" href="{{ url_for('member2.bookings_edit', booking_id=b[0]) }}">Edit</a>
+                  <form method="post" action="{{ url_for('member2.bookings_delete', booking_id=b[0]) }}">
+                    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+                    <button type="submit" class="btn-danger btn-sm">Delete</button>
+                  </form>
+                {% else %}<span>—</span>{% endif %}
+              </div>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td class="empty-row" colspan="10">No bookings found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
