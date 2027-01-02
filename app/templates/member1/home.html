@@ -1,6 +1,22 @@
 {% extends "member1/base.html" %}
-{% block title %}Staff{% endblock %}
+{% block title %}Home{% endblock %}
 {% block content %}
-<section><div class="eyebrow">{{ g.user[2] }}</div><h1>Signed in</h1>
-<p>Your {{ g.user[2] | lower }} account is active. This account module does not include clinical records or boarding bookings.</p></section>
+<section>
+  <div class="eyebrow">{{ g.user[2] }}</div>
+  <h1>Signed in</h1>
+  <p>Your {{ g.user[2] | lower }} account is active. Select a module below to continue.</p>
+  <div class="btn-row">
+    <a class="btn" href="{{ url_for('member2.pets_list') }}">View Pets</a>
+    <a class="btn" href="{{ url_for('member2.bookings_list') }}">Appointments &amp; Boarding</a>
+    {% if g.user[2] == 'Pet Owner' %}
+      <a class="btn btn-quiet" href="{{ url_for('profile') }}">My Profile</a>
+    {% endif %}
+    {% if g.user[2] == 'Receptionist' %}
+      <a class="btn btn-quiet" href="{{ url_for('directory') }}">Owner Directory</a>
+    {% endif %}
+    {% if g.user[2] == 'Administrator' %}
+      <a class="btn btn-quiet" href="{{ url_for('admin') }}">Admin Management</a>
+    {% endif %}
+  </div>
+</section>
 {% endblock %}

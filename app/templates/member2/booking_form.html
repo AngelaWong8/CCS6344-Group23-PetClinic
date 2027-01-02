@@ -1,49 +1,47 @@
 {% extends "member2/base_m2.html" %}
-{% block title %}{{ 'New Booking' if mode == 'new' else 'Edit Booking' }} — PawCare{% endblock %}
+{% block size %}normal{% endblock %}
+{% block title %}{{ 'New Booking' if mode == 'new' else 'Edit Booking' }}{% endblock %}
 {% block content %}
-<h1>{{ 'New Appointment / Boarding' if mode == 'new' else 'Edit Booking #' ~ booking_id }}</h1>
-
-<form method="post">
-  <input type="hidden" name="csrf" value="{{ session.csrf }}">
-
-  <label for="pet_id">Pet</label>
-  <select id="pet_id" name="pet_id" required>
-    {% for p in pets %}
-      <option value="{{ p[0] }}" {% if booking.get('pet_id')|string == p[0]|string %}selected{% endif %}>
-        {{ p[1] }} ({{ p[2] }}, {{ p[5] }}) — Vaccine: {{ p[3] }}{% if p[4] %} exp {{ p[4] }}{% endif %}
-      </option>
-    {% endfor %}
-  </select>
-
-  <label for="service_type">Service Type</label>
-  <select id="service_type" name="service_type" required>
-    {% for st in service_types %}
-      <option value="{{ st }}" {% if booking.get('service_type') == st %}selected{% endif %}>{{ st }}</option>
-    {% endfor %}
-  </select>
-
-  <label for="start_datetime">Start Date &amp; Time</label>
-  <input id="start_datetime" name="start_datetime" type="datetime-local" required
-         value="{{ booking.get('start_datetime', '') }}">
-
-  <label for="end_datetime">End Date &amp; Time (required for Boarding)</label>
-  <input id="end_datetime" name="end_datetime" type="datetime-local"
-         value="{{ booking.get('end_datetime', '') }}">
-
-  <label for="kennel_no">Kennel No (required for Boarding, e.g. K-01)</label>
-  <input id="kennel_no" name="kennel_no" type="text" maxlength="10"
-         value="{{ booking.get('kennel_no', '') }}">
-
-  {% if mode == 'edit' %}
-    <label for="booking_status">Status</label>
-    <select id="booking_status" name="booking_status" required>
-      {% for bs in statuses %}
-        <option value="{{ bs }}" {% if booking.get('booking_status') == bs %}selected{% endif %}>{{ bs }}</option>
-      {% endfor %}
-    </select>
-  {% endif %}
-
-  <button type="submit">{{ 'Create Booking' if mode == 'new' else 'Save Changes' }}</button>
-  <a href="{{ url_for('member2.bookings_list') }}">Cancel</a>
-</form>
+<section>
+  <div class="eyebrow">Scheduling</div>
+  <h1>{{ 'New Booking' if mode == 'new' else 'Edit Booking #' ~ booking_id }}</h1>
+  <p>Boarding stays require a valid, unexpired vaccination, an end date, and an available kennel.</p>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <label for="pet_id">Pet
+      <select id="pet_id" name="pet_id" required>
+        {% for p in pets %}
+          <option value="{{ p[0] }}" {% if booking.get('pet_id')|string == p[0]|string %}selected{% endif %}>
+            {{ p[1] }} ({{ p[2] }}, {{ p[5] }}) — Vaccine: {{ p[3] }}{% if p[4] %} exp {{ p[4] }}{% endif %}
+          </option>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="grid">
+      <label for="service_type">Service Type
+        <select id="service_type" name="service_type" required>
+          {% for st in service_types %}
+            <option value="{{ st }}" {% if booking.get('service_type') == st %}selected{% endif %}>{{ st }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label for="kennel_no">Kennel No (for Boarding, e.g. K-01)<input id="kennel_no" name="kennel_no" type="text" maxlength="10" value="{{ booking.get('kennel_no', '') }}"></label>
+      <label for="start_datetime">Start Date &amp; Time<input id="start_datetime" name="start_datetime" type="datetime-local" required value="{{ booking.get('start_datetime', '') }}"></label>
+      <label for="end_datetime">End Date &amp; Time (for Boarding)<input id="end_datetime" name="end_datetime" type="datetime-local" value="{{ booking.get('end_datetime', '') }}"></label>
+    </div>
+    {% if mode == 'edit' %}
+      <label for="booking_status">Status
+        <select id="booking_status" name="booking_status" required>
+          {% for bs in statuses %}
+            <option value="{{ bs }}" {% if booking.get('booking_status') == bs %}selected{% endif %}>{{ bs }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    {% endif %}
+    <div class="form-actions">
+      <button type="submit" class="primary">{{ 'Create Booking' if mode == 'new' else 'Save Changes' }}</button>
+    </div>
+  </form>
+  <div class="below"><a href="{{ url_for('member2.bookings_list') }}">Cancel and return to bookings</a></div>
+</section>
 {% endblock %}

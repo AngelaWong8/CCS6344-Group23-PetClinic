@@ -1,0 +1,69 @@
+/* Angela page additions layered on top of clinic.css */
+nav { flex-wrap: wrap; row-gap: 10px; }
+nav a, nav button { white-space: nowrap; }
+.nav-links { display: flex; align-items: center; gap: 18px; }
+.nav-links a { font-size: 15px; text-decoration: none; color: #526861; padding: 6px 2px; border-bottom: 2px solid transparent; }
+.nav-links a:hover, .nav-links a[aria-current="page"] { color: #114e42; border-bottom-color: #126654; }
+
+.head-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.head-row p { margin-bottom: 0; }
+
+.btn {
+  display: inline-block;
+  background: #126654;
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.btn:hover { background: #11483d; }
+.btn-quiet { background: #e7f3ef; color: #205d51; }
+.btn-quiet:hover { background: #d4e9de; }
+.btn-danger { background: #fbeaea; color: #8b2020; }
+.btn-danger:hover { background: #f4d3d3; }
+.btn-sm { padding: 7px 11px; font-size: 13px; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: #edf7f1;
+  padding: 14px 16px;
+  border-radius: 10px;
+  margin-bottom: 20px;
+}
+.toolbar label { flex: 1 1 260px; margin-top: 0; }
+.toolbar button, .toolbar .btn { padding: 11px 16px; }
+
+.table-wrap { overflow-x: auto; border: 1px solid #e2eae5; border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 780px; }
+th, td { text-align: left; padding: 12px 13px; border-bottom: 1px solid #e2eae5; vertical-align: middle; }
+th { background: #f6f9f6; color: #526861; font-size: 12px; text-transform: uppercase; letter-spacing: 0.7px; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: #fafcf9; }
+.empty-row { text-align: center; color: #526861; padding: 24px 12px; }
+
+.actions { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.actions form { margin: 0; display: inline; }
+
+.badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.badge-valid { background: #e3f4eb; color: #145c43; }
+.badge-expired { background: #fbeaea; color: #8b2020; }
+.badge-pending { background: #fff3d7; color: #67480c; }
+
+.form-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
+.form-actions .primary { margin-top: 0; }
+
+/* Flash message variants matching clinic.css [role=status] */
+[role=status].flash-success { background: #e3f4eb; color: #145c43; border-left-color: #1b705e; }
+[role=status].flash-error, [role=status].flash-danger { background: #fbeaea; color: #8b2020; border-left-color: #c53a3a; }
+
+@media (max-width: 600px) {
+  .nav-links { order: 3; width: 100%; border-top: 1px solid #e2eae5; padding-top: 8px; }
+  .toolbar label { flex-basis: 100%; }
+}
